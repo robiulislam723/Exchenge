@@ -30,6 +30,12 @@ add_permission INTERNET
 add_permission ACCESS_NETWORK_STATE
 add_permission READ_MEDIA_IMAGES
 add_permission REQUEST_INSTALL_PACKAGES
+add_permission FOREGROUND_SERVICE
+add_permission FOREGROUND_SERVICE_SPECIAL_USE
+add_permission POST_NOTIFICATIONS
+add_permission RECEIVE_BOOT_COMPLETED
+add_permission WAKE_LOCK
+add_permission REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
 
 if ! grep -q "androidx.core.content.FileProvider" "$manifest"; then
   provider='        <provider\n            android:name="androidx.core.content.FileProvider"\n            android:authorities="${applicationId}.fileprovider"\n            android:exported="false"\n            android:grantUriPermissions="true">\n            <meta-data\n                android:name="android.support.FILE_PROVIDER_PATHS"\n                android:resource="@xml/file_paths" />\n        </provider>\n    </application>'
@@ -66,121 +72,45 @@ XML
 # extra copy of the cookies in SharedPreferences so a hard process kill can
 # never drop the login session.
 main_activity=$(find android/app/src/main -name MainActivity.kt | head -1)
-if [ -n "$main_activity" ]; then
-  pkg=$(grep -oE '^package[[:space:]]+[^[:space:]]+' "$main_activity" | awk '{print $2}')
-  cat > "$main_activity" <<KT
-package ${pkg}
-
-import android.content.Context
-import android.os.Bundle
-import android.webkit.CookieManager
-import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodChannel
-
-class MainActivity : FlutterActivity() {
-    private val channelName = "app/cookies"
-    private val prefsName = "webview_session"
-    private val cookieKey = "cookies"
-    private val cookieUrl = "https://exchenge.narailexpress.net"
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        restoreCookies()
-    }
-
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        restoreCookies()
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "flush" -> {
-                        try {
-                            saveCookies()
-                            CookieManager.getInstance().flush()
-                            result.success(true)
-                        } catch (e: Exception) {
-                            result.error("flush_failed", e.message, null)
-                        }
-                    }
-                    "sessionStatus" -> {
-                        val cookie = try {
-                            CookieManager.getInstance().getCookie(cookieUrl) ?: ""
-                        } catch (e: Exception) { "" }
-                        val backup = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-                            .getString(cookieKey, null) ?: ""
-                        val names = cookie.split(";").map { it.trim().substringBefore("=") }.filter { it.isNotEmpty() }
-                        val backupNames = backup.split(";").map { it.trim().substringBefore("=") }.filter { it.isNotEmpty() }
-                        result.success(mapOf(
-                            "names" to names,
-                            "backupNames" to backupNames,
-                            "hasSession" to names.any { it.endsWith("_session") },
-                            "hasBackup" to backupNames.any { it.endsWith("_session") },
-                            "cookieLength" to cookie.length
-                        ))
-                    }
-                    else -> result.notImplemented()
-                }
-            }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        restoreCookies()
-    }
-
-    override fun onPause() {
-        saveCookies()
-        CookieManager.getInstance().flush()
-        super.onPause()
-    }
-
-    override fun onStop() {
-        saveCookies()
-        CookieManager.getInstance().flush()
-        super.onStop()
-    }
-
-    /** Keep a copy of the WebView cookies outside the WebView store. */
-    private fun saveCookies() {
-        try {
-            val cookie = CookieManager.getInstance().getCookie(cookieUrl) ?: return
-            if (cookie.isBlank()) return
-            getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-                .edit().putString(cookieKey, cookie).apply()
-        } catch (_: Exception) {}
-    }
-
-    /** Put the saved cookies back before the first page load. */
-    private fun restoreCookies() {
-        try {
-            val cm = CookieManager.getInstance()
-            cm.setAcceptCookie(true)
-
-            val existing = cm.getCookie(cookieUrl) ?: ""
-            val saved = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-                .getString(cookieKey, null) ?: return
-            if (saved.isBlank()) return
-
-            var restored = 0
-            for (part in saved.split(";")) {
-                val kv = part.trim()
-                if (kv.isEmpty() || !kv.contains("=")) continue
-                val name = kv.substringBefore("=").trim()
-                if (name.isEmpty()) continue
-                // Only fill in cookies the WebView cookie store has lost.
-                if (existing.contains("\$name=")) continue
-                cm.setCookie(cookieUrl, "\$kv; path=/; domain=exchenge.narailexpress.net; Secure")
-                restored++
-            }
-            if (restored > 0) cm.flush()
-        } catch (_: Exception) {}
-    }
-}
-KT
+if [ -z "$main_activity" ]; then
+  echo "ERROR: MainActivity.kt was not generated by flutter create"
+  exit 1
 fi
 
+pkg=$(grep -oE '^package[[:space:]]+[^[:space:]]+' "$main_activity" | awk '{print $2}')
+kt_dir=$(dirname "$main_activity")
+native_dir="$(pwd)/native"
+
+# Native auto-verify sources: accessibility "Order Verified" clicker, the
+# foreground poller, the boot receiver and the shared store.
+if [ ! -d "$native_dir" ]; then
+  echo "ERROR: native/ folder missing - cannot add the auto-verify service"
+  exit 1
+fi
+
+for tpl in "$native_dir"/Verify*.kt.tpl; do
+  name=$(basename "$tpl" .tpl)
+  sed "s/__PKG__/${pkg}/g" "$tpl" > "$kt_dir/${name}.kt"
+done
+
+# MainActivity keeps the cookie bridge AND gains the "app/verify" channel.
+sed "s/__PKG__/${pkg}/g" "$native_dir/main_activity.kt.tpl" > "$main_activity"
+
+cp "$native_dir/accessibility_service_config.xml" android/app/src/main/res/xml/
+
+python3 "$native_dir/patch_manifest.py" "$manifest" "$pkg"
+
+strings=android/app/src/main/res/values/strings.xml
+if ! grep -q 'accessibility_service_description' "$strings"; then
+  python3 - "$strings" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+line = '    <string name="accessibility_service_description">Presses the Binance P2P Order Verified button for orders queued by the shop. Nothing else is read or changed.</string>\n'
+s = s.replace('</resources>', line + '</resources>')
+open(p, 'w', encoding='utf-8').write(s)
+PY
+fi
 # ---------------------------------------------------------------------------
 # Stable release signing.
 # Without a fixed keystore every CI build is signed with a different debug key,

@@ -14,6 +14,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'services/update_service.dart';
+import 'auto_verify.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -331,6 +332,21 @@ class _WebAppScreenState extends State<WebAppScreen> with WidgetsBindingObserver
         floatingActionButton: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            FloatingActionButton.small(
+              heroTag: 'verify',
+              backgroundColor: const Color(0xFF16A34A),
+              foregroundColor: Colors.white,
+              tooltip: 'Binance Auto Verify',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AutoVerifyScreen(baseUrl: WebAppScreen.appUrl),
+                  ),
+                );
+              },
+              child: const Icon(Icons.bolt),
+            ),
+            const SizedBox(height: 10),
             FloatingActionButton.small(
               heroTag: 'refresh',
               backgroundColor: const Color(0xFF2563EB),

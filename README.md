@@ -11,6 +11,8 @@ Flutter Android admin app for the Narail Express Exchange system.
 - Users list, search, detail, Received / Paid due payment
 - Banks with balance + NPSB / DB2B daily limits
 - Expenses list
+- **Binance Auto Verify** — the phone presses “Order Verified → Confirm” for
+  queued orders without a PC (see [docs/AUTO-VERIFY.md](docs/AUTO-VERIFY.md))
 
 ## API base
 
