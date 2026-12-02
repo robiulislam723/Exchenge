@@ -1,7 +1,7 @@
-name: exchenge_mobile
+﻿name: exchenge_mobile
 description: Exchange mobile app (WebView)
 publish_to: "none"
-version: 1.2.0+19
+version: 1.2.1+20
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -26,3 +26,4 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+

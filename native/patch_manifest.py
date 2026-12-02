@@ -22,16 +22,27 @@ for perm in PERMS:
             1,
         )
 
-if "<queries" not in s:
-    s = s.replace(
-        "<application",
-        '    <queries>\n'
-        '        <package android:name="com.binance.dev" />\n'
-        '        <package android:name="com.binance.p2p" />\n'
-        '    </queries>\n\n'
-        '    <application',
-        1,
-    )
+if "com.binance.dev" not in s:
+    # Flutter's template already ships a <queries> block (for PROCESS_TEXT), so
+    # append our packages inside it instead of adding a second queries element.
+    if "<queries" in s:
+        start = s.index("<queries")
+        end = s.find(">", start)
+        inject = (
+            '\n        <package android:name="com.binance.dev" />'
+            '\n        <package android:name="com.binance.p2p" />'
+        )
+        s = s[:end + 1] + inject + s[end + 1:]
+    else:
+        s = s.replace(
+            "<application",
+            '    <queries>\n'
+            '        <package android:name="com.binance.dev" />\n'
+            '        <package android:name="com.binance.p2p" />\n'
+            '    </queries>\n\n'
+            '    <application',
+            1,
+        )
 
 services = """        <service
             android:name="{pkg}.VerifyAccessibilityService"
