@@ -100,17 +100,13 @@ cp "$native_dir/accessibility_service_config.xml" android/app/src/main/res/xml/
 
 python3 "$native_dir/patch_manifest.py" "$manifest" "$pkg"
 
-strings=android/app/src/main/res/values/strings.xml
-if ! grep -q 'accessibility_service_description' "$strings"; then
-  python3 - "$strings" <<'PY'
-import sys
-p = sys.argv[1]
-s = open(p, encoding='utf-8').read()
-line = '    <string name="accessibility_service_description">Presses the Binance P2P Order Verified button for orders queued by the shop. Nothing else is read or changed.</string>\n'
-s = s.replace('</resources>', line + '</resources>')
-open(p, 'w', encoding='utf-8').write(s)
-PY
-fi
+strings=android/app/src/main/res/values/auto_verify_strings.xml
+cat > "$strings" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Presses the Binance P2P Order Verified button for orders queued by the shop. Nothing else is read or changed.</string>
+</resources>
+XML
 # ---------------------------------------------------------------------------
 # Stable release signing.
 # Without a fixed keystore every CI build is signed with a different debug key,
